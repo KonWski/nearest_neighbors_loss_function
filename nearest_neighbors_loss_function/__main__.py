@@ -1,7 +1,8 @@
 import argparse
 from .utils.workflows import train_workflow, test_workflow
-import nearest_neighbors_loss_function.utils.set_torch_geometrics
+from .utils import set_torch_geometrics
 import logging
+from uuid import uuid4
 
 def parse_workflow_args():
     parser = argparse.ArgumentParser(description="Workflow name parsing")    
@@ -12,6 +13,13 @@ def parse_workflow_args():
 
 def parse_training_args():
     parser = argparse.ArgumentParser(description="Siamese graph neural net training")
+
+    parser.add_argument("--env", type=str, default="os")
+    parser.add_argument("--project_name", type=str)
+    parser.add_argument("--bucket_name", type=str)
+
+    # continue training
+    parser.add_argument("--experiment_hash", type=str, required=False, default=uuid4().hex)
 
     parser.add_argument("--seeds", type=int, nargs="+", required=True,
                         help="List of random seeds")
@@ -43,8 +51,6 @@ def parse_training_args():
     parser.add_argument("--rf_max_depth", type=int, default=None)
     parser.add_argument("--rf_class_weight", type=str, default=None)
 
-    parser.add_argument("--n_evaluation_models", type=int, default=3)
-
     parser.add_argument("--n_epochs", type=int, required=True)
     parser.add_argument("--save_path", type=str, required=True)
     parser.add_argument("--lr", type=float, required=True)
@@ -65,9 +71,14 @@ def parse_training_args():
 def parse_testing_args():
     parser = argparse.ArgumentParser(description="Siamese graph neural net testing")
 
+    parser.add_argument("--env", type=str, default="os")
+    parser.add_argument("--project_name", type=str)
+    parser.add_argument("--bucket_name", type=str)
+
     parser.add_argument("--dataset_name", type=str, default="ogbg-molhiv")
     parser.add_argument("--task_id", type=int, default=0)
     parser.add_argument("--n_evaluation_models", type=int, default=3)
+    parser.add_argument("--save_embeddings", action="store_true")
 
     parser.add_argument("--evaluation_model_name", type=str, default="knn")
     parser.add_argument("--knn_n_neighbors", type=int, required=True)
@@ -81,6 +92,7 @@ def parse_testing_args():
     parser.add_argument("--batch_size", type=int, required=True)
     parser.add_argument("--n_epochs", type=int, required=True)
     parser.add_argument("--save_path", type=str, required=True)
+    parser.add_argument("--experiment_hash", type=str, required=True)
 
     parser.add_argument("--model_name", type=str, required=True)
     parser.add_argument("--model_hidden_channels", type=int, required=True)

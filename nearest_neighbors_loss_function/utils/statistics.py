@@ -1,32 +1,59 @@
 import pandas as pd
-import os
 import logging
 from statistics import mean
+from nearest_neighbors_loss_function.utils.data_orchestrator import DataOrchestrator
 
 class Statistics():
 
-    def __init__(self, n_epochs, experiment_dir_path, experiment_hash, optimized_param_name, early_stop_window_size, report_name = "train_report"):
+    def __init__(self, n_epochs: int, orchestrator: DataOrchestrator, experiment_hash, optimized_param_name: str, 
+                 early_stop_window_size: int):
         self.n_epochs = n_epochs
-        self.experiment_dir_path = experiment_dir_path
+        self.orchestrator = orchestrator
         self.experiment_hash = experiment_hash
         self.optimized_param = optimized_param_name
         self.early_stop_window_size = early_stop_window_size
-        self.report_name = report_name
-        self.report_path = os.path.join(self.experiment_dir_path, f"{self.report_name}.xlsx")
+        self.report_path = orchestrator.report_path
 
         '''
         as [{"seed": x, "state": y, "epoch": z, "loss": q, "experiment_hash": p, "model_hash": w,
         "accuracy": a, "precision": b, "recall": c, "f1": d, "ef01": e, "ef05": f,
         "roc_auc": j, "mcc": k}]
         '''
-        self.agglomerated_statistics = []
+        self.agglomerated_statistics = self._load_statistics()
     
+    def _load_statistics(self):
+        if self.orchestrator.isfile(self.report_path):
+            df = self.orchestrator.read_df(self.report_path)
+            agglomerated_statistics = df.to_dict(orient="records")
+        else:
+            agglomerated_statistics = []
+        
+        return agglomerated_statistics
+    
+    def seed_processed(self, seed):
+        for record in self.agglomerated_statistics:
+            if seed == record["seed"]:
+                return True
+        
+        return False
+
     def add(self, train_stats, test_stats):
-        train_test_stats = train_stats | test_stats
-        self.agglomerated_statistics.append(train_test_stats)
+        auxiliary_fields = {"best_model": 0, "model_path": None}
+        full_stats = train_stats | test_stats | auxiliary_fields
+        self.agglomerated_statistics.append(full_stats)
+
+    def mark_best_model(self, seed, best_epoch, model_path):
+        for stat_id in range(len(self.agglomerated_statistics)):
+            if self.agglomerated_statistics[stat_id]["seed"] == seed and self.agglomerated_statistics[stat_id]["epoch"] == best_epoch:
+                self.agglomerated_statistics[stat_id]["best_model"] = 1
+                self.agglomerated_statistics[stat_id]["model_path"] = model_path
 
     def log_last_train_stats(self):
         logging.info(self.agglomerated_statistics[-1])
+
+    def get_best_models_info(self):
+        df = pd.DataFrame(self.agglomerated_statistics)
+        return df[df["best_model"] == 1].to_dict(orient="records")
 
     def upload_test_stats(self, test_stats, seed, epoch):
         for stat_id in range(len(self.agglomerated_statistics)):
@@ -46,10 +73,9 @@ class Statistics():
     def save(self):
         df = pd.DataFrame(self.agglomerated_statistics)
         df["experiment_hash"] = self.experiment_hash
-        df.to_excel(self.report_path, index=False)
+        self.orchestrator.save_df(df, self.report_path)
 
     def early_stop_training(self, seed, alpha=0.0):
-
         seed_agglomerated_statistics = [stat for stat in self.agglomerated_statistics if stat["seed"] == seed]
         n_seed_stats = len(seed_agglomerated_statistics)
 
